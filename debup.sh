@@ -91,6 +91,9 @@ next_release() {
         bullseye)
             release="bookworm"
             ;;
+        bookworm)
+            release="trixie"
+            ;;
     esac
     printf "${release}"
 }
@@ -101,8 +104,42 @@ update_sources() {
 
     if [ -n "${release}" ]; then
         log_info "Updating Debian sources from ${previous_release} to ${release}"
+
+        if [ ! -d "/etc/apt/mirrors" ]; then
+            mkdir -p "/etc/apt/mirrors"
+        fi
+        if [ ! -f "/etc/apt/mirrors/debian.list" ]; then
+            log_debug "Adding apt mirror (debian)"
+            echo "https://deb.debian.org/debian" > /etc/apt/mirrors/debian.list
+        fi
+        if [ ! -f "/etc/apt/mirrors/debian-security.list" ]; then
+            log_debug "Adding apt mirror (debian-security)"
+            echo "https://deb.debian.org/debian-security" > /etc/apt/mirrors/debian-security.list
+        fi
+
+        if [ "$(lsb_release -rs)" -gt 11 ]; then
+            log_debug "Switching to deb822 apt sources format"
+cat <<EOF > /etc/apt/sources.list.d/debian.sources
+Types: deb
+URIs: mirror+file:///etc/apt/mirrors/debian.list
+Suites: ${release} ${release}-updates
+Components: main contrib non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+Types: deb
+URIs: mirror+file:///etc/apt/mirrors/debian-security.list
+Suites: ${release}-security
+Components: main contrib non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+EOF
+
+        if [ -f "/etc/apt/sources.list" ]; then
+            rm -f "/etc/apt/sources.list"
+        fi
+    fi
+
         for i in /etc/apt/sources.list /etc/apt/sources.list.d/*.list ; do
-            if grep -q "${previous_release}" "${i}" ; then
+            if [ -f "${i}" ] && grep -q "${previous_release}" "${i}" ; then
                 log_debug "Updating Debian sources from ${i}"
                 sed -i -E "s/${previous_release}/${release}/g" "${i}"
                 sed -i -E "s/archive\.debian\.org/deb.debian.org/g" "${i}"
@@ -118,7 +155,7 @@ update_sources() {
             fi
         done
     else
-        log_warn "No updating Debian sources, next release does not exists"
+        log_warn "Not updating Debian sources, next release does not exists"
     fi
 }
 
