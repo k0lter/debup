@@ -97,23 +97,35 @@ next_release() {
   printf "${release}"
 }
 
+next_repository() {
+  local repository="deb"
+
+  case "${1}" in
+  wheezy|jessie|stretch)
+    repository="archive"
+    ;;
+  esac
+  printf "${repository}"
+}
+
 update_sources() {
   local previous_release=$(lsb_release --short --codename)
   local release=$(next_release "${previous_release}")
+  local repository=$(next_repository "${previous_release}")
 
   if [ -n "${release}" ]; then
-    log_info "Updating Debian sources from ${previous_release} to ${release}"
+    log_info "Updating Debian sources from ${previous_release} to ${release} (with ${repository}.debian.org)"
 
     if [ ! -d "/etc/apt/mirrors" ]; then
       mkdir -p "/etc/apt/mirrors"
     fi
     if [ ! -f "/etc/apt/mirrors/debian.list" ]; then
       log_debug "Adding apt mirror (debian)"
-      echo "https://deb.debian.org/debian" >/etc/apt/mirrors/debian.list
+      echo "https://${repository}.debian.org/debian" >/etc/apt/mirrors/debian.list
     fi
     if [ ! -f "/etc/apt/mirrors/debian-security.list" ]; then
       log_debug "Adding apt mirror (debian-security)"
-      echo "https://deb.debian.org/debian-security" >/etc/apt/mirrors/debian-security.list
+      echo "https://${repository}.debian.org/debian-security" >/etc/apt/mirrors/debian-security.list
     fi
 
     if [ "$(lsb_release -rs)" -gt 11 ]; then
@@ -137,11 +149,11 @@ EOF
       fi
     fi
 
-    for i in /etc/apt/sources.list /etc/apt/sources.list.d/*.list; do
+    for i in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources ; do
       if [ -f "${i}" ] && grep -q "${previous_release}" "${i}"; then
         log_debug "Updating Debian sources from ${i}"
         sed -i -E "s/${previous_release}/${release}/g" "${i}"
-        sed -i -E "s/archive\.debian\.org/deb.debian.org/g" "${i}"
+        sed -i -E "s/archive\.debian\.org/${repository}.debian.org/g" "${i}"
         if [ "${i}" = '/etc/apt/sources.list' ]; then
           if [ "${release}" = "bullseye" ]; then
             log_debug "Updating Debian sources for ${release} from ${i}"
