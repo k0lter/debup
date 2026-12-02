@@ -2,6 +2,17 @@
 
 set -e
 
+usage() {
+    cat <<EOF
+Usage: $0 [OPTIONS]
+
+Options:
+  -h    Show this help
+  -C    Cleanup and purge obsolete packages
+EOF
+    exit 1
+}
+
 logger() {
   local fd line severity reset color
 
@@ -269,10 +280,27 @@ cleanup() {
   fi
 }
 
+CLEANUP=0
+
 export DEBIAN_FRONTEND=noninteractive
 export UCF_FORCE_CONFFOLD=1
 #export DPKG_DEBUG=77777
 #export DPKG_MAINTSCRIPT_DEBUG=1
+
+while getopts ":hC" opt; do
+    case "$opt" in
+        h)
+            usage
+            ;;
+        C)
+            CLEANUP=1
+            ;;
+        \?)
+            echo "Error: unknown option -${OPTARG}"
+            usage
+            ;;
+    esac
+done
 
 prelease=$(lsb_release --short --codename)
 nrelease=$(next_release "${prelease}")
@@ -290,7 +318,11 @@ if [ -z "${next_release}" ]; then
   upgrade_packages
 fi
 
-cleanup
-clean_orphaned
+if [ "${CLEANUP}" = 1 ]; then
+    cleanup
+    clean_orphaned
+else
+    log_info "For a complete cleanup, rerun with the -C option."
+fi
 
 exit 0
